@@ -142,6 +142,35 @@ for the track and 0 for the control, measured as
 capture-context experiment to scrollable elements and locator crops before
 using this evidence in suppression.
 
+### Capture-context experiment
+
+The probe sampled matching CSS-pixel positions near the right and bottom edges
+before and after taking each screenshot. The experimental v2 rule retained a
+changed region when a hit-tested button appeared or disappeared at one of
+those positions and both frames supplied observations without overlapping
+scrollbar evidence. The pixel rule still handled missing facts or an
+ambiguous scrollable area, including a potential overlay scrollbar with no
+reserved gutter.
+
+With Chromium 145.0.7632.6 and OpenCV 5.1.0, the same probe matched 27 of 30
+expected verdicts with pixels alone and 30 with capture facts. Both clipped
+Save changes failed as expected. A page-edge button with pixel-identical
+frames to the removal of a genuine scrollbar also failed, and the genuine
+scrollbar passed. All 24 combinations of page, scrollable locator and nested
+crop, horizontal and vertical tracks, full-length and inset tracks, and
+visible and transparent thumbs still passed. The pixel-identical pairs also
+had identical actual-frame capture facts. The distinguishing evidence came
+from the baseline frame. A baseline without facts kept the existing verdict.
+
+The synthetic benchmarks with and without AI and the frozen browser benchmark
+produced identical reports before and after the experiment. The frozen PNG
+inputs exercise compatibility because they carry no capture facts. The full
+Windows pytest run was red, so the comparator experiment stayed isolated.
+
+This experiment supplied facts directly to the comparator. Live integration
+needs frame-specific facts in the baseline passport and on every retry frame
+that takes part in the verdict.
+
 ## Horizontal overflow pilot
 
 The real application's login form ran in Chromium 145.0.7632.6 with mobile
