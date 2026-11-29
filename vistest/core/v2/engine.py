@@ -68,6 +68,7 @@ def compare(
     ignore_mask: np.ndarray | None = None,
     ai_hooks=None,
     renderer=None,
+    _edge_evidence=None,
 ) -> CompareResult:
     """Compare two RGB images (uint8, H×W×3) the v2 way. See the module docstring.
 
@@ -130,7 +131,7 @@ def compare(
     #  that went through a JPEG encoder — v1's rules, each decided once for
     #  the frame and then region by region.
     environment = _explain_environment(regions, groups, labels, exp, act, lab_act, cand,
-                                       v2, res)
+                                       v2, res, _edge_evidence)
     #  The page moved by a fraction of a pixel: proven on its box edges
     #  first, whatever the renderer, then region by region. Coverage moments
     #  (a drawing the rasteriser drew again at the fraction) only where the
@@ -222,15 +223,29 @@ def _describe_regions(live, group_of, labels, exp, act, lab_exp, lab_act,
         r.annotations.insert(0, d.annotation(f"engine {ENGINE}"))
 
 
+def _edge_control_changed(labels, label, evidence) -> bool:
+    """Paired probes can protect a changed button at a screenshot edge."""
+    if evidence is None:
+        return False
+    baseline, actual = evidence
+    states = [(before, actual.get((x, y))) for (x, y), before in baseline.items()
+              if labels[y, x] == label]
+    known = {"button", "clear"}
+    return (all(before in known and after in known for before, after in states)
+            and any(before != after for before, after in states))
+
+
 def _explain_environment(regions, groups, labels, exp, act, lab_act, cand,
-                         v2: V2Config, res: CompareResult) -> dict:
+                         v2: V2Config, res: CompareResult, edge_evidence=None) -> dict:
     """v1's scroll-bar and JPEG rules (core/explain.py), on the regions still live.
 
     **Scroll bar** — v1's rule as it is: a band 4–20 px wide at the right or
     bottom edge of the frame, featureless along its length in both frames,
     changed along at least 80 % of it, the page beside it untouched
     (`explain.scrollbar_bands`); a region inside the band is the scroll bar
-    (`explain.in_band`).
+    (`explain.in_band`). Paired browser observations keep the region live
+    when a sampled changed pixel belongs to a button that appeared or
+    disappeared, with no scrollbar ambiguity in the samples for that region.
 
     **JPEG** — v1's detection as it is (`explain.detect_jpeg`): re-encoding
     the baseline at one of the qualities v1 tries leaves at most half of the
@@ -267,10 +282,14 @@ def _explain_environment(regions, groups, labels, exp, act, lab_act, cand,
 
     bands = _explain.scrollbar_bands(exp, act)
     record["scrollbar"] = [{"edge": b.edge, "width": b.width} for b in bands]
-    for r, _g in live:
+    for r, group in live:
         why = _explain.in_band(r, bands, exp.shape[:2]) if bands else None
-        if why is not None:
-            suppress(r, why.rule, why.detail)
+        if why is None:
+            continue
+        if _edge_control_changed(labels, group.label, edge_evidence):
+            record["edge_control_change"] = True
+            continue
+        suppress(r, why.rule, why.detail)
     live = [(r, g) for r, g in live if not r.suppressed_by]
 
     codec = _explain.detect_jpeg(exp, act, [r for r, _ in live], cand) if live else None

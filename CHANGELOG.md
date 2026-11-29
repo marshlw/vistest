@@ -6,6 +6,15 @@ development journal, [docs/dev/journal.md](https://github.com/marshlw/vistest/bl
 
 ## Unreleased
 
+## 0.2.0a6
+
+- **Detect buttons clipped at the screenshot edge.** Live CSS-scale viewport
+  and locator checks use observations from both captures to tell a button
+  appearing or disappearing from scrollbar noise. VisTest records those
+  observations when accepting a baseline and refreshes them on retry.
+  Older baselines still compare using pixels. Use the same VisTest release
+  to accept and compare baselines carrying the new passport field.
+
 - **Show the suppression rule in CI diagnostics.** CI JSON reports and
   `vistest diagnose` include counts by built-in rule such as `scrollbar`,
   including when the visual check passed.

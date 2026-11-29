@@ -560,3 +560,73 @@ def test_the_window_is_set_after_the_page_has_arrived_not_before(ctx, page):
     result = expect_screenshot(page, "growing.png")
     assert result.verdict.value == "pass"
     assert any("set to (0, 1000)" in n for n in result.notes)
+
+
+CLIPPED_SAVE = """<!doctype html>
+<style>
+  body { margin: 0; background: #fafafa }
+  form { height: 190px; position: relative }
+  button { position: absolute; top: 182px; inset-inline: 16px; height: 36px;
+           border: 0; border-radius: 4px; color: white; background: #21704a }
+  nav { position: fixed; inset-inline: 0; top: 190px; height: 50px; background: white }
+</style>
+<form><label>Profile name <input value="QA"></label><button>Save</button></form>
+<nav>Home</nav>
+"""
+
+
+@pytest.mark.parametrize("start_hidden", [False, True], ids=["removed", "added"])
+def test_clipped_save_is_a_change_with_paired_capture_facts(ctx, page, start_hidden):
+    capture_cfg(ctx, ready_timeout_ms=0)
+    page.set_content(CLIPPED_SAVE)
+    form = page.locator("form")
+    button = page.get_by_role("button", name="Save", include_hidden=True)
+    if start_hidden:
+        button.evaluate("(node) => node.style.visibility = 'hidden'")
+    accept(ctx, form, "save.png")
+    meta_path = passport(ctx, "save.png")
+    metadata = json.loads(meta_path.read_text("utf-8"))
+    assert metadata["capture"]["edge_controls"]
+
+    button.evaluate("(node, hidden) => node.style.visibility = hidden ? 'hidden' : 'visible'",
+                    not start_hidden)
+    with pytest.raises(ScreenshotMismatch, match="second picture is the same"):
+        expect_screenshot(form, "save.png")
+    assert last_row(ctx)["verdict"] == "fail"
+    assert "scrollbar" not in last_row(ctx).get("suppressed_by_rule", {})
+
+    metadata["capture"].pop("edge_controls")
+    meta_path.write_text(json.dumps(metadata), encoding="utf-8")
+    assert expect_screenshot(form, "save.png").verdict.value == "pass"
+    assert last_row(ctx)["suppressed_by_rule"] == {"scrollbar": 1}
+
+
+@pytest.mark.parametrize("observe_retry", [True, False], ids=["observed", "unavailable"])
+def test_retry_uses_edge_facts_of_the_later_frame(ctx, page, monkeypatch, observe_retry):
+    from vistest.core import pngio
+    from vistest.library import page_facts, targets
+
+    capture_cfg(ctx, ready_timeout_ms=0)
+    page.set_content(CLIPPED_SAVE)
+    form = page.locator("form")
+    accept(ctx, form, "save.png")
+    page.get_by_role("button", name="Save").evaluate(
+        "(node) => node.style.visibility = 'hidden'"
+    )
+    frames_after = targets.frames_after
+
+    def after_background_shift(*args, **kwargs):
+        # Keep Save hidden and change the pixels by just one level so retry
+        # compares a new frame rather than returning the initial verdict.
+        page.evaluate("document.body.style.backgroundColor = '#fbfbfb'")
+        if not observe_retry:
+            monkeypatch.setattr(page_facts, "edge_controls", lambda *_args: None)
+        return frames_after(*args, **kwargs)
+
+    monkeypatch.setattr(targets, "frames_after", after_background_shift)
+    with pytest.raises(ScreenshotMismatch):
+        expect_screenshot(form, "save.png")
+    row = last_row(ctx)
+    assert "scrollbar" not in row.get("suppressed_by_rule", {})
+    actual = pngio.read(row["images"]["actual"])
+    assert actual[189, 200, 0] == (251 if observe_retry else 250)

@@ -254,6 +254,76 @@ def prepare(owner: Any, element: bool, *, place: dict | None, blur: bool,
     return got if isinstance(got, dict) else {}
 
 
+# These observations only veto a generic scrollbar explanation. Nearby
+# scrollable elements are ambiguous even if an overlay scrollbar reserves no gap.
+EDGE_CONTROLS_JS = r"""
+(el) => {
+  if (window !== window.top) return null;
+  const root = document.documentElement;
+  const scrolling = document.scrollingElement;
+  if (!scrolling) return null;
+  const rect = el ? el.getBoundingClientRect() : {
+    left: 0, top: 0, right: innerWidth, bottom: innerHeight,
+  };
+  const rectValues = [rect.left, rect.top, rect.right, rect.bottom];
+  if (!rectValues.every(Number.isInteger) || rect.left < 0 || rect.top < 0 ||
+      rect.right > innerWidth || rect.bottom > innerHeight) return null;
+  const width = rect.right - rect.left, height = rect.bottom - rect.top;
+  if (width < 20 || height < 20) return null;
+
+  const canScroll = (overflow, excess) =>
+    overflow === 'scroll' || ((overflow === 'auto' || overflow === 'overlay') && excess > 0);
+  const rootStyle = getComputedStyle(root), bodyStyle = getComputedStyle(document.body);
+  const rootPolicy = side => rootStyle[side] === 'visible' ?
+    (bodyStyle[side] === 'visible' ? 'auto' : bodyStyle[side]) : rootStyle[side];
+  const rootHorizontal = canScroll(rootPolicy('overflowX'),
+    scrolling.scrollWidth - root.clientWidth);
+  const rootVertical = canScroll(rootPolicy('overflowY'),
+    scrolling.scrollHeight - root.clientHeight);
+
+  function at(x, y) {
+    const px = rect.left + x, py = rect.top + y;
+    if (px >= root.clientWidth || py >= root.clientHeight) return 'gutter';
+    if ((rootHorizontal && py >= innerHeight - 20) ||
+        (rootVertical && px >= innerWidth - 20)) return 'unknown';
+    const hit = document.elementsFromPoint(px, py);
+    if (!hit.length) return 'unknown';
+    for (const member of hit) {
+      if (member === root || member === document.body) continue;
+      const style = getComputedStyle(member), box = member.getBoundingClientRect();
+      if ((box.bottom - py < 20 && canScroll(style.overflowX,
+            member.scrollWidth - member.clientWidth)) ||
+          (box.right - px < 20 && canScroll(style.overflowY,
+            member.scrollHeight - member.clientHeight))) return 'unknown';
+    }
+    const button = hit[0].closest('button,[role=button],input[type=submit]');
+    if (!button) return 'clear';
+    if (!button.checkVisibility) return 'unknown';
+    return button.checkVisibility({opacityProperty: true, visibilityProperty: true})
+      ? 'button' : 'clear';
+  }
+
+  const points = new Map();
+  for (const fraction of [0.25, 0.5, 0.75]) {
+    for (const depth of [1, 4, 8, 12, 16, 20]) {
+      const x = Math.floor(width * fraction), y = Math.floor(height * fraction);
+      points.set([x, height - depth].join(','),
+                 [x, height - depth, at(x, height - depth)]);
+      points.set([width - depth, y].join(','),
+                 [width - depth, y, at(width - depth, y)]);
+    }
+  }
+  return {rect: rectValues, size: [width, height], points: [...points.values()],
+          scroll: [window.scrollX, window.scrollY]};
+}
+"""
+
+
+def edge_controls(owner: Any, element: bool) -> dict | None:
+    got = _call(owner, element, EDGE_CONTROLS_JS, {})
+    return got if isinstance(got, dict) else None
+
+
 def facts(owner: Any, element: bool, full_page: bool) -> dict:
     """After the picture: what is under the pointer, in focus, the launch, the place."""
     got = _call(owner, element, FACTS_JS, {"fullPage": full_page})

@@ -145,6 +145,9 @@ class Capture:
     #  what was under the pointer and in focus, the kind of launch, where a
     #  Locator's element was in the window. Empty for a picture handed in.
     facts: dict = field(default_factory=dict, compare=False)
+    edge_controls: list | None = field(default=None, compare=False)
+    retake_edge_controls: Callable[[], list | None] | None = field(
+        default=None, compare=False, repr=False)
     #  The elements that were moving when the frames never held still.
     moving: tuple = ()
     #  Names the elements at points of the picture, on the live page.
@@ -570,7 +573,15 @@ def capture(target: Any, *, mask: Sequence[Any] | None = None,
         shooting = "taking the screenshot" + (
             f", after waiting for the page: {waited}" if waited else "")
 
+        observe_edge = (page is not None and _js._playwright(owner)
+                        and scale == "css" and not options.get("full_page")
+                        and not painted)
+        last_edge_controls = None
+
         def shoot() -> bytes:
+            nonlocal last_edge_controls
+            edge_before = _facts.edge_controls(owner, element) if observe_edge else None
+            last_edge_controls = None
             _js.deadline(shooting)
             if "timeout" in options and _js.current() is not None:
                 options["timeout"] = _js.screenshot_timeout()
@@ -588,11 +599,15 @@ def capture(target: Any, *, mask: Sequence[Any] | None = None,
                 getattr(taken, "close", lambda: None)()
                 raise TypeError(_ASYNC)
             got = bytes(taken)
+            if edge_before and edge_before == _facts.edge_controls(owner, element):
+                if tuple(edge_before["size"]) == pngio.dimensions(got):
+                    last_edge_controls = edge_before["points"]
             last_two[:] = [*last_two[-1:], got]
             return got
 
         png, stability = settle_frames(shoot, timeout_ms=stable_timeout_ms)
         pngio.dimensions(png, source=f"the screenshot of {_describe(target)}")
+        initial_edge_controls = last_edge_controls
         full = bool(options.get("full_page"))
         seen = _facts.facts(owner, element, full) if page is not None else {}
         at_shot = seen.pop("scroll", None)
@@ -655,6 +670,8 @@ def capture(target: Any, *, mask: Sequence[Any] | None = None,
         retake=retake,
         ready=readiness,
         facts=seen,
+        edge_controls=initial_edge_controls,
+        retake_edge_controls=(lambda: last_edge_controls) if observe_edge else None,
         moving=tuple(moving),
         namer=namer if page is not None else None,
         calm=calm,

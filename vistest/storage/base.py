@@ -171,7 +171,7 @@ _META_KEYS = (
 
 #: What `capture` in a passport may say, and of what type each part is.
 _CAPTURE_KEYS = {"version": int, "launch": dict, "place": dict, "window_scroll": dict,
-                 "device_scale_factor": (int, float)}
+                 "device_scale_factor": (int, float), "edge_controls": list}
 _LAUNCH_KEYS = {"headless": (bool, type(None)), "scrollbar_px": int}
 _PLACE_KEYS = ("x", "y", "scroll_x", "scroll_y")
 
@@ -416,7 +416,8 @@ def _check_capture(raw, where: str) -> dict:
         value = raw[key]
         if isinstance(value, bool) or not isinstance(value, kind):
             noun = ("a whole number" if kind is int else
-                    "a number" if isinstance(kind, tuple) else "an object")
+                    "a number" if isinstance(kind, tuple) else
+                    "a list" if kind is list else "an object")
             raise bad(f".{key}: {value!r} is not {noun}")
         out[key] = value
     if "version" in out and out["version"] < 1:
@@ -446,4 +447,15 @@ def _check_capture(raw, where: str) -> dict:
             if key in place and (isinstance(value, bool) or not isinstance(value, int)):
                 raise bad(f".place.{key}: {value!r} is not a whole number")
         out["place"] = {k: place[k] for k in _PLACE_KEYS if k in place}
+    edge_controls = out.get("edge_controls")
+    if edge_controls is not None:
+        states = ("button", "clear", "gutter", "unknown")
+        if len(edge_controls) > 36 or any(
+            not isinstance(point, list) or len(point) != 3
+            or any(type(coord) is not int or coord < 0 for coord in point[:2])
+            or point[2] not in states for point in edge_controls
+        ):
+            raise bad(".edge_controls: expected at most 36 coordinate and state triples")
+        if len({(x, y) for x, y, _ in edge_controls}) != len(edge_controls):
+            raise bad(".edge_controls: duplicate coordinates")
     return out

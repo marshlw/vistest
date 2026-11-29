@@ -61,6 +61,7 @@ def compare(
     engine: str | None = None,
     v2=None,
     renderer=None,
+    _edge_evidence=None,
 ) -> CompareResult:
     """Compare two RGB images (uint8, H×W×3).
 
@@ -89,7 +90,7 @@ def compare(
 
         res = _compare_v2(expected_rgb, actual_rgb, cfg=cfg, v2=v2, name=name,
                           ignore_mask=ignore_mask, ai_hooks=ai_hooks,
-                          renderer=renderer)
+                          renderer=renderer, _edge_evidence=_edge_evidence)
         if cfg.preset != "balanced":
             res.notes.append(_engines.preset_note(cfg.preset))
         return res

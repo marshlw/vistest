@@ -171,6 +171,12 @@ This experiment supplied facts directly to the comparator. Live integration
 needs frame-specific facts in the baseline passport and on every retry frame
 that takes part in the verdict.
 
+The integration candidate stores the observations in a snapshot passport tied
+to the baseline PNG digest. Fresh observations accompany a later verdict
+frame, including when that frame is accepted. In a Chromium run through
+`expect_screenshot`, both clipped Save changes failed, the legacy passport
+kept its pixel verdict, and the 24 genuine scrollbar comparisons passed.
+
 ## Horizontal overflow pilot
 
 The real application's login form ran in Chromium 145.0.7632.6 with mobile

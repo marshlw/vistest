@@ -33,6 +33,7 @@ import os
 import re
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -393,9 +394,16 @@ def _check(ctx, target: Any, name: str, *, started: float, call_patch: dict,
         #  The renderer's canary is drawn only where it can decide something
         #  (fingerprint.compare_lazily): a check that passes without it passes
         #  with it too — the renderer only lets a rule take regions out.
+        baseline_edges = None
+        if (passport and passport.capture.get("edge_controls")
+                and passport.sha256 == _sha_of(baseline)):
+            baseline_edges = _edge_points(passport.capture["edge_controls"], expected_rgb.shape)
+
+        evidence = _edge_keyword(baseline_edges, shot.edge_controls, actual_rgb.shape)
+
         def compare_with(renderer):
             return compare(expected_rgb, actual_rgb, cfg=cfg, name=key.name,
-                           ignore_mask=ignore, ai_hooks=hooks, renderer=renderer)
+                           ignore_mask=ignore, ai_hooks=hooks, renderer=renderer, **evidence)
 
         run_canary = _fingerprint.NOT_DRAWN
         base_canary, base_why = None, ""
@@ -427,13 +435,16 @@ def _check(ctx, target: Any, name: str, *, started: float, call_patch: dict,
         if result.failed and shot.retake is not None \
                 and ctx.config.capture.retry_on_fail:
             result, frame, live = _second_look(shot, key, result, expected_rgb, actual_rgb,
-                                               cfg, ignore, hooks, renderer, wait)
+                                               cfg, ignore, hooks, renderer, wait,
+                                               baseline_edges=baseline_edges)
             if frame is not None and frame is not actual_rgb:
                 #  The verdict is from a later frame: that is the picture a
                 #  person opens, the one the diff is drawn on, and the one an
                 #  accept would write.
                 actual_rgb = frame
                 final_png = pngio.encode(frame)
+                shot = replace(shot, edge_controls=shot.retake_edge_controls()
+                               if shot.retake_edge_controls is not None else None)
                 atomic.write_bytes(actual_path, final_png)
         result.duration_ms = _ms(started)
 
@@ -616,8 +627,18 @@ def _fresh_result(key: SnapshotKey, meta: SnapshotMeta,
     return result
 
 
+def _edge_points(points, shape) -> dict:
+    h, w = shape[:2]
+    return {(x, y): state for x, y, state in (points or ()) if 0 <= x < w and 0 <= y < h}
+
+
+def _edge_keyword(baseline, samples, shape) -> dict:
+    actual = _edge_points(samples, shape) if baseline else None
+    return {"_edge_evidence": (baseline, actual)} if actual else {}
+
+
 def _second_look(shot, key: SnapshotKey, first, expected_rgb, actual_rgb,
-                 cfg, ignore, hooks, renderer=None, wait: int = 5000):
+                 cfg, ignore, hooks, renderer=None, wait: int = 5000, *, baseline_edges=None):
     """core/retry.second_look for a live target: (the result, the verdict frame,
     the pixels that kept changing or None)."""
     from ..core import noise
@@ -631,19 +652,31 @@ def _second_look(shot, key: SnapshotKey, first, expected_rgb, actual_rgb,
         return Later([pngio.decode(f, source=f"a later screenshot of {key.name}")
                       for f in frames], settled=settled)
 
+    later_evidence = {}
+
     def recompare(frame, live):
+        nonlocal later_evidence
         #  The masks are in different frames of reference only when the
         #  sizes differ; `merge_masks` crops to the common part, and
         #  `compare` fits the result to the padded frame.
         wider = live if ignore is None else (
             noise.merge_masks(ignore, live, sticky=True) if live is not None else ignore)
+        samples = shot.retake_edge_controls() if shot.retake_edge_controls is not None else None
+        later_evidence = _edge_keyword(baseline_edges, samples, frame.shape)
         return compare(expected_rgb, frame, cfg=cfg, name=key.name,
-                       ignore_mask=wider, ai_hooks=hooks, renderer=renderer)
+                       ignore_mask=wider, ai_hooks=hooks, renderer=renderer, **later_evidence)
 
     #  Why the page was not ready is in the reason already (the capture's own
     #  words); the second look only says what it did about it.
     look = second_look(first, actual_rgb, recapture, recompare,
                        ready=shot.was_ready())
+    if (look.result is not first and not look.result.failed and not later_evidence
+            and first.maps.get("v2_environment", {}).get("edge_control_change")
+            and any((r.suppressed_by or "").startswith("scrollbar:")
+                    for r in look.result.suppressed)):
+        first.notes.append("Capture facts were unavailable on the later frame. "
+                           "The detected edge control change remains a failure.")
+        return first, actual_rgb, look.live
     return look.result, look.frame, look.live
 
 
@@ -718,6 +751,8 @@ def _capture_record(shot) -> dict:
     if shot.retake is None:
         return {}
     out: dict = {"version": CAPTURE_VERSION}
+    if shot.edge_controls:
+        out["edge_controls"] = shot.edge_controls
     launch = (shot.facts or {}).get("launch")
     if isinstance(launch, dict):
         out["launch"] = {"headless": launch.get("headless"),
