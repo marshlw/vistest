@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -323,10 +324,15 @@ def test_the_cli_takes_the_command(tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
     put(a / "x.png", png())
     put(b / "x.png", png())
-    done = subprocess.run([sys.executable, "-c", "from vistest.cli import main; "
-                           "raise SystemExit(main())", "bench", "--expected", str(a),
-                           "--actual", str(b), "--out", str(tmp_path / "o"),
-                           "--no-playwright"], capture_output=True, text=True, cwd=tmp_path)
+    done = subprocess.run(
+        [sys.executable, "-c", "from vistest.cli import main; raise SystemExit(main())",
+         "bench", "--expected", str(a), "--actual", str(b), "--out", str(tmp_path / "o"),
+         "--no-playwright"],
+        capture_output=True,
+        encoding="utf-8",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        cwd=tmp_path,
+    )
     assert done.returncode == 0, done.stderr
     assert "pairs: 1 — v2 failed 0, passed 1" in done.stdout
 

@@ -11,6 +11,8 @@ complements the [development journal](journal.md).
 | P0 · implemented | Require specific snapshots and environments | CI flags a missing required key or platform even when other checks pass. Diagnostics show observed platforms and report renderer canary changes when detected. |
 | P1 · implemented | Accept individual baselines | `--vistest-update-snapshot` selects one baseline path. The controller checks ownership across local xdist workers before writing the baseline. |
 | P1 · verified on guest and authenticated screens | Diagnose unstable snapshots | `vistest diagnose` summarizes mixed verdicts, suppression reasons and observed renderer fingerprints across CI reports, grouped by snapshot, platform and baseline. The pilots below verified controlled changes in the real application. |
+| P1 · open | Distinguish clipped controls from scrollbars | The browser probe detects changes to a clipped Save button and passes genuine right and bottom scrollbar changes, including inset tracks and transparent thumbs. The frozen corpora must also meet the engine acceptance criteria. |
+| P2 · verified on the guest login screen | Pilot a horizontal overflow check | An opt-in Playwright assertion on a mobile viewport passes for a page that fits and a table with its own horizontal scroll. A deliberately oversized block widens the page and fails with the viewport width and overflow in CSS pixels. |
 
 Engine quality remains a release criterion. Changes to the comparison cascade
 are evaluated on the frozen and held-out corpora and on the real application.
@@ -36,6 +38,8 @@ Each failure reproduced on the starting commit (`2550e63`). Four failures
 were in the browser and live corpus tests and one was in the renderer
 fingerprint test. The sixth was the `vistest bench` CLI test, which passes
 when `PYTHONUTF8=1` makes the test process decode subprocess output as UTF-8.
+The CLI test now sets `PYTHONIOENCODING=utf-8` for the subprocess and decodes its
+output as UTF-8 even when the Windows parent uses a legacy code page.
 
 ## Guest-screen pilot
 
@@ -118,3 +122,47 @@ and the other a transparent thumb. The default Chromium scrollbar already
 failed with the current rule. This gives the next engine investigation two
 browser-rendered noise pairs to preserve alongside the clipped-control
 regression.
+
+`python -m scripts.diagnose_scrollbars` now reproduces the clipped Save case
+with a local HTML form and renders horizontal and vertical scrollbars with
+flush or inset tracks and visible or transparent thumbs. It exits with code 1
+if any verdict differs from the expected result. Run it from the repository
+root with the browser extra and Playwright Chromium installed. With Chromium 145.0.7632.6
+and OpenCV 5.1.0, the current rule passed all eight scrollbar cases and caught
+the disappearance of an unobstructed Save button. It missed both addition
+and removal of the clipped button.
+
+Requiring a candidate band to touch a corner caught both clipped-button
+changes but made all four inset scrollbar cases fail. We rejected that rule.
+The probe also renders an edge control with the same size and color as an
+inset track with a transparent thumb. Chromium produced identical pixels for
+these two cases both before and after removal.
+For the next experiment, use capture context to establish whether a live
+browser image can contain a scrollbar in the changed band. The probe also
+retains the unobstructed-button check used in the authenticated pilot.
+
+## Horizontal overflow pilot
+
+The real application's login form ran in Chromium 145.0.7632.6 with mobile
+emulation at 390 × 844 CSS px and 1× scale. The login form fit the viewport.
+A 640 CSS px table inside a 320 CSS px scrolling container also passed.
+Adding a 510 CSS px block to the document made the assertion report
+`Page overflows horizontally by 120 CSS px at a 390 CSS px viewport`.
+Removing the block restored the passing result. This browser check used no
+screenshot comparison.
+
+Call the assertion after the screen is ready in a Playwright test:
+
+```python
+from playwright.sync_api import Page
+
+
+def assert_no_horizontal_overflow(page: Page) -> None:
+    viewport, content = page.evaluate("""() => [
+        document.documentElement.clientWidth, document.scrollingElement.scrollWidth
+    ]""")
+    assert content <= viewport, (
+        f"Page overflows horizontally by {content - viewport} CSS px "
+        f"at a {viewport} CSS px viewport"
+    )
+```
