@@ -136,10 +136,11 @@ Requiring a candidate band to touch a corner caught both clipped-button
 changes but made all four inset scrollbar cases fail. We rejected that rule.
 The probe also renders an edge control with the same size and color as an
 inset track with a transparent thumb. Chromium produced identical pixels for
-these two cases both before and after removal.
-For the next experiment, use capture context to establish whether a live
-browser image can contain a scrollbar in the changed band. The probe also
-retains the unobstructed-button check used in the authenticated pilot.
+these two cases both before and after removal. The document reserved 12 CSS px
+for the track and 0 for the control, measured as
+`window.innerHeight - document.documentElement.clientHeight`. Extend the
+capture-context experiment to scrollable elements and locator crops before
+using this evidence in suppression.
 
 ## Horizontal overflow pilot
 

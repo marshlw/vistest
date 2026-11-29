@@ -81,6 +81,7 @@ def scrollbar(page: Page, axis: str, thumb: str, *, inset: bool) -> tuple[bytes,
 
 def report_identical_pixels(page: Page) -> None:
     track, clean = scrollbar(page, "bottom", "transparent", inset=True)
+    control_gutter = page.evaluate("innerHeight - document.documentElement.clientHeight")
     page.evaluate("""() => {
         const button = document.createElement('button');
         button.setAttribute('aria-label', 'Save');
@@ -95,6 +96,12 @@ def report_identical_pixels(page: Page) -> None:
     same_after = np.array_equal(pngio.decode(clean), pngio.decode(removed))
     print(f"Inset scrollbar and edge control: identical pixels before={same_before}, "
           f"after={same_after}")
+    track_gutter = page.evaluate("""() => {
+        document.documentElement.style.overflow = 'auto';
+        return innerHeight - document.documentElement.clientHeight;
+    }""")
+    print(f"Horizontal viewport gutter: {track_gutter} CSS px for the track, "
+          f"{control_gutter} CSS px for the control")
 
 
 def main() -> int:
