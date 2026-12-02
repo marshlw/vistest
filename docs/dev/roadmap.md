@@ -11,8 +11,8 @@ complements the [development journal](journal.md).
 | P0 · implemented | Require specific snapshots and environments | CI flags a missing required key or platform even when other checks pass. Diagnostics show observed platforms and report renderer canary changes when detected. |
 | P1 · implemented | Accept individual baselines | `--vistest-update-snapshot` selects one baseline path. The controller checks ownership across local xdist workers before writing the baseline. |
 | P1 · verified on guest and authenticated screens | Diagnose unstable snapshots | `vistest diagnose` summarizes mixed verdicts, suppression reasons and observed renderer fingerprints across CI reports, grouped by snapshot, platform and baseline. The pilots below verified controlled changes in the real application. |
-| P1 · open | Distinguish clipped controls from scrollbars | The browser probe detects changes to a clipped Save button and passes genuine right and bottom scrollbar changes, including inset tracks and transparent thumbs. The frozen corpora must also meet the engine acceptance criteria. |
-| P2 · verified on the guest login screen | Pilot a horizontal overflow check | An opt-in Playwright assertion on a mobile viewport passes for a page that fits and a table with its own horizontal scroll. A deliberately oversized block widens the page and fails with the viewport width and overflow in CSS pixels. |
+| P1 · real fractional crop verified in the development build | Distinguish clipped controls from scrollbars | The browser probe detects changes to a clipped Save button and passes genuine right and bottom scrollbar changes, including inset tracks and transparent thumbs. The frozen corpora must also meet the engine acceptance criteria. |
+| P2 · verified on guest login and authenticated profile | Pilot a horizontal overflow check | An opt-in Playwright assertion on a mobile viewport passes for a page that fits and a table with its own horizontal scroll. A deliberately oversized block widens the page and fails with the viewport width and overflow in CSS pixels. |
 
 Engine quality remains a release criterion. Changes to the comparison cascade
 are evaluated on the frozen and held-out corpora and on the real application.
@@ -177,6 +177,38 @@ frame, including when that frame is accepted. In a Chromium run through
 `expect_screenshot`, both clipped Save changes failed, the legacy passport
 kept its pixel verdict, and the 24 genuine scrollbar comparisons passed.
 
+### Released-package verification on the real form
+
+The public wheel for 0.2.0a6 was run against a fresh build of the real
+application with a synthetic account. A real Save click updated the profile
+through its API, the new value survived reload, and the original value was
+restored through the same form.
+
+At the 390 × 844 viewport, the Locator rectangle measured 308 × 612.5 CSS px
+and Chromium produced a 308 × 613 PNG. The release did not record edge
+observations for the crop. Both runs with Save hidden passed via the
+`scrollbar` rule. The two unchanged runs and the restored run passed, as
+did the control screenshot of the closed profile in all five runs.
+
+The development build maps CSS positions to Playwright's enclosing screenshot
+rectangle in document coordinates and checks the resulting dimensions against
+the PNG. Its baseline PNG was byte-identical to the released pilot's baseline
+and its passport recorded 18 samples that hit Save. Both removal runs failed
+on the crop and all three unchanged or restored runs passed. The closed
+profile and required coverage stayed green in all five runs. `vistest diagnose`
+reported one mixed group on the same baseline. The released pilot reported zero
+mixed groups and two scrollbar suppressions. The old passport still gave its
+pixel verdict when used with the development build.
+
+The comparison used Chromium 145.0.7632.6, Playwright 1.58.0 and OpenCV 5.1.0.
+From each isolated run directory the command was:
+
+```powershell
+python -m pytest "$pilot/test_release_pilot.py::test_real_clipped_save" --rootdir=. -q --tb=short `
+  "--vistest-baselines=$baseline" --vistest-require-checks `
+  "--vistest-require-snapshots=$manifest" --vistest-json-report=ci.json
+```
+
 ## Horizontal overflow pilot
 
 The real application's login form ran in Chromium 145.0.7632.6 with mobile
@@ -186,6 +218,13 @@ Adding a 510 CSS px block to the document made the assertion report
 `Page overflows horizontally by 120 CSS px at a 390 CSS px viewport`.
 Removing the block restored the passing result. This browser check used no
 screenshot comparison.
+
+The same opt-in assertion passed the authenticated profile and its open edit
+form at 320, 390, and 768 CSS px. A 640 CSS px table inside a locally scrolling
+container passed at all three widths. Adding a block 120 CSS px wider than each
+viewport failed with the expected width and overflow in the message. Removal
+restored the passing result at each width. The test ran with the same Chromium
+and OpenCV versions as the released-package Save pilot.
 
 Call the assertion after the screen is ready in a Playwright test:
 

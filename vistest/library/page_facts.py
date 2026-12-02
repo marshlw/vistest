@@ -266,9 +266,17 @@ EDGE_CONTROLS_JS = r"""
     left: 0, top: 0, right: innerWidth, bottom: innerHeight,
   };
   const rectValues = [rect.left, rect.top, rect.right, rect.bottom];
-  if (!rectValues.every(Number.isInteger) || rect.left < 0 || rect.top < 0 ||
+  if (!rectValues.every(Number.isFinite) || rect.left < 0 || rect.top < 0 ||
       rect.right > innerWidth || rect.bottom > innerHeight) return null;
-  const width = rect.right - rect.left, height = rect.bottom - rect.top;
+
+  // Playwright encloses a Locator's document rectangle in whole pixels.
+  // Use those same pixel coordinates, then map them back to the viewport
+  // for hit testing. The caller also checks the actual PNG dimensions.
+  const sx = el ? scrollX : 0, sy = el ? scrollY : 0;
+  const left = Math.floor(rect.left + sx + 1e-3);
+  const top = Math.floor(rect.top + sy + 1e-3);
+  const width = Math.ceil(rect.right + sx - 1e-3) - left;
+  const height = Math.ceil(rect.bottom + sy - 1e-3) - top;
   if (width < 20 || height < 20) return null;
 
   const canScroll = (overflow, excess) =>
@@ -282,7 +290,8 @@ EDGE_CONTROLS_JS = r"""
     scrolling.scrollHeight - root.clientHeight);
 
   function at(x, y) {
-    const px = rect.left + x, py = rect.top + y;
+    const px = left + x - sx, py = top + y - sy;
+    if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) return 'unknown';
     if (px >= root.clientWidth || py >= root.clientHeight) return 'gutter';
     if ((rootHorizontal && py >= innerHeight - 20) ||
         (rootVertical && px >= innerWidth - 20)) return 'unknown';

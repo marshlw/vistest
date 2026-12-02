@@ -576,10 +576,20 @@ CLIPPED_SAVE = """<!doctype html>
 
 
 @pytest.mark.parametrize("start_hidden", [False, True], ids=["removed", "added"])
-def test_clipped_save_is_a_change_with_paired_capture_facts(ctx, page, start_hidden):
+@pytest.mark.parametrize("fractional", [False, True], ids=["whole-pixels", "fractional-crop"])
+def test_clipped_save_is_a_change_with_paired_capture_facts(
+    ctx, page, start_hidden, fractional,
+):
     capture_cfg(ctx, ready_timeout_ms=0)
     page.set_content(CLIPPED_SAVE)
+    if fractional:
+        page.add_style_tag(content=(
+            "form { margin: .5px 0 0 .25px; width: 399px; height: 190.25px } "
+            "nav { top: 191px }"
+        ))
     form = page.locator("form")
+    if fractional:
+        assert form.bounding_box()["height"] == 190.25
     button = page.get_by_role("button", name="Save", include_hidden=True)
     if start_hidden:
         button.evaluate("(node) => node.style.visibility = 'hidden'")
