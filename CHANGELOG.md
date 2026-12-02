@@ -6,6 +6,8 @@ development journal, [docs/dev/journal.md](https://github.com/marshlw/vistest/bl
 
 ## Unreleased
 
+## 0.2.0a7
+
 - **Keep edge observations for fractional locator crops.** Live CSS-scale
   captures use the same whole-pixel document rectangle as Playwright, so
   a clipped control in a fractional-size form can still be distinguished
