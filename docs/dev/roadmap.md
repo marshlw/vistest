@@ -96,6 +96,29 @@ decision to reject a baseline update. The reviewer knew the mutation, used
 the pytest failure and diff, and confirmed the renderer status in JSON. This
 measurement covers one local review with the artifacts already available.
 
+### Baseline review timing rehearsal
+
+A single AI reviewer decided seven shuffled cases from ready-to-read
+failure artifacts. Six cases came from local pytest runs of a synthetic profile
+form and one reused the archived failure for the real clipped Save button in
+0.2.0a7. The reviewer saw the task intent, reference and actual PNGs, and any
+available screenshot and candidate SHA-256 values. The timer ran from presenting
+each packet to recording Accept, Reject, or Defer. CI scheduling and artifact
+preparation were outside this interval.
+
+The seven decisions matched the preassigned outcomes. Two approved changes
+were accepted, three regressions were rejected, and two cases were deferred
+because the candidate PNG differed from the failed capture or approval was
+missing. One rejected change included an approved label edit and an unintended
+field removal, even though its candidate matched the failed capture byte for
+byte. Median decision time was 6.3 seconds (5.4–6.5 seconds). The two accepted
+PNGs were written by selected acceptance in isolated directories and each
+passed its verification run with the same SHA-256. The measured local review
+used Python 3.12.0, OpenCV 5.1.0, Playwright 1.58.0 and Chromium 145.0.7632.6.
+
+This rehearsal measures review with prepared artifacts. The team pilot still
+needs independent reviewers and hosted CI timestamps.
+
 ### Edge suppression
 
 A separate run cropped the edit form with a Playwright locator. The fixed
