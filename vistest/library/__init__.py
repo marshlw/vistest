@@ -315,7 +315,12 @@ def _check(ctx, target: Any, name: str, *, started: float, call_patch: dict,
     actual_path: Path | None = None
     captured: dict | None = None
 
-    def record(**fields) -> None:
+    def record(*, written_png: bytes | None = None, **fields) -> None:
+        if written_png is not None and candidate is None and ctx.report_baseline_digest:
+            fields["baseline_update"] = {
+                "before_sha256": _sha_of(baseline) if baseline is not None else None,
+                "after_sha256": _sha_of(written_png),
+            }
         _record(ctx, key, update_candidate=candidate, **fields)
         written.append(fields["verdict"])
 
@@ -346,7 +351,8 @@ def _check(ctx, target: Any, name: str, *, started: float, call_patch: dict,
                        lines=[("reason", "there is no baseline for this snapshot yet"),
                               *(("capture", n) for n in said)],
                        images={"actual": str(actual_path)},
-                       duration_ms=_ms(started), capture=captured)
+                       duration_ms=_ms(started), capture=captured,
+                       actual_sha256=_sha_of(shot.png) if ctx.report_baseline_digest else None)
                 raise BaselineMissing.build(
                     name=_shown(key), asked=_asked(key), platform=platform,
                     baseline=baseline_path, actual=actual_path,
@@ -361,7 +367,7 @@ def _check(ctx, target: Any, name: str, *, started: float, call_patch: dict,
             run_canary = _fingerprint.of_target(target, stable_timeout_ms=wait)
             _canary_row(captured, run_canary)
             meta, candidate = _save_baseline(ctx, store, key, shot.png, run_canary, shot, None)
-            record(verdict="new_baseline", action="created",
+            record(verdict="new_baseline", action="created", written_png=shot.png,
                    reason=_with(said, f"baseline created by {ctx.updated_by(mode)}"),
                    lines=[("reason", f"baseline created by {ctx.updated_by(mode)}"),
                           *(("capture", n) for n in said)],
@@ -497,7 +503,8 @@ def _check(ctx, target: Any, name: str, *, started: float, call_patch: dict,
         failed = result.verdict is Verdict.FAIL
         if mode == "all" or (mode == "changed" and failed):
             _refuse_too_large(ctx, final_png, key)
-            if _sha_of(final_png) != _sha_of(baseline):
+            changed_png = final_png != baseline
+            if changed_png:
                 _refuse_uniform(shot, final_png, key, target=target, platform=platform,
                                 baseline=baseline_path, actual=actual_path,
                                 allow=allow_uniform, existing=True)
@@ -510,9 +517,8 @@ def _check(ctx, target: Any, name: str, *, started: float, call_patch: dict,
                 ctx, store, key, final_png, run_canary, shot, baseline
             )
             accepted = result.verdict is Verdict.FAIL
-            record(verdict="new_baseline",
-                   action="unchanged" if meta.sha256 == _sha_of(baseline)
-                   else "updated",
+            record(verdict="new_baseline", written_png=final_png,
+                   action="updated" if changed_png else "unchanged",
                    reason=(f"accepted: {reason}" if accepted
                            else _with(said, "the baseline already matched")),
                    lines=([("reason", f"accepted: {what}"), *notes] if accepted
@@ -528,7 +534,8 @@ def _check(ctx, target: Any, name: str, *, started: float, call_patch: dict,
                result=result, limits=limits, images=images,
                duration_ms=_ms(started), capture=captured,
                renderer=rend, run_canary=run_sha,
-               baseline_sha256=_sha_of(baseline) if ctx.report_baseline_digest else None)
+               baseline_sha256=_sha_of(baseline) if ctx.report_baseline_digest else None,
+               actual_sha256=_sha_of(final_png) if ctx.report_baseline_digest else None)
 
         if result.verdict is Verdict.FAIL:
             #  The renderer only for a picture of a page: two files handed in
@@ -1214,7 +1221,8 @@ def _record(ctx, key: SnapshotKey, *, verdict: str, action: str, reason: str,
             images: dict, duration_ms: int, result=None,
             limits: dict | None = None, capture: dict | None = None,
             renderer=None, run_canary: str = "", lines=None,
-            update_candidate: str | None = None, baseline_sha256: str | None = None) -> None:
+            update_candidate: str | None = None, baseline_sha256: str | None = None,
+            actual_sha256: str | None = None, baseline_update: dict | None = None) -> None:
     """One row for the report, written as this process's own file.
 
     `run_canary` is the sha256 of the canary this check drew, kept under
@@ -1238,6 +1246,10 @@ def _record(ctx, key: SnapshotKey, *, verdict: str, action: str, reason: str,
         entry["update_candidate"] = update_candidate
     if baseline_sha256 is not None:
         entry["baseline_sha256"] = baseline_sha256
+    if actual_sha256 is not None:
+        entry["actual_sha256"] = actual_sha256
+    if baseline_update is not None:
+        entry["baseline_update"] = baseline_update
     if lines:
         #  The reason the way the message says it: one thing per line, under
         #  its label — `reason` above is the same, joined, for whoever reads

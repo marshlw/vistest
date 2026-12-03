@@ -11,13 +11,15 @@ complements the [development journal](journal.md).
 | P0 · implemented | Require specific snapshots and environments | CI flags a missing required key or platform even when other checks pass. Diagnostics show observed platforms and report renderer canary changes when detected. |
 | P1 · implemented | Accept individual baselines | `--vistest-update-snapshot` selects one baseline path. The controller checks ownership across local xdist workers before writing the baseline. |
 | P1 · verified on guest and authenticated screens | Diagnose unstable snapshots | `vistest diagnose` summarizes mixed verdicts, suppression reasons and observed renderer fingerprints across CI reports, grouped by snapshot, platform and baseline. The pilots below verified controlled changes in the real application. |
-| P1 · real fractional crop verified in the development build | Distinguish clipped controls from scrollbars | The browser probe detects changes to a clipped Save button and passes genuine right and bottom scrollbar changes, including inset tracks and transparent thumbs. The frozen corpora must also meet the engine acceptance criteria. |
+| P1 · released and verified on a real profile in `0.2.0a7` | Distinguish clipped controls from scrollbars | The browser probe detects changes to a clipped Save button and passes genuine right and bottom scrollbar changes, including inset tracks and transparent thumbs. The frozen corpora must also meet the engine acceptance criteria. |
+| P1 · implemented | Trace a baseline decision across CI jobs | The failed, acceptance, and verification reports let a reviewer check the failing screenshot against the accepted and committed PNG by SHA-256. A blocked acceptance carries no confirmed update. |
 | P2 · verified on guest login and authenticated profile | Pilot a horizontal overflow check | An opt-in Playwright assertion on a mobile viewport passes for a page that fits and a table with its own horizontal scroll. A deliberately oversized block widens the page and fails with the viewport width and overflow in CSS pixels. |
 
 Engine quality remains a release criterion. Changes to the comparison cascade
 are evaluated on the frozen and held-out corpora and on the real application.
 For a team pilot, measure false failures, detection of known changes, and time
-from CI failure to a baseline decision.
+from CI failure to a baseline decision. Timing with independent reviewers
+in a team CI run remains open.
 
 ## Windows verification
 
