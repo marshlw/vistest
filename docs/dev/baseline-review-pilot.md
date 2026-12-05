@@ -93,6 +93,11 @@ attempt=1
 pr=42
 gh api --paginate --slurp "repos/$repo/actions/runs/$run/attempts/$attempt/jobs" > jobs.json
 gh api --paginate --slurp "repos/$repo/pulls/$pr/reviews" > reviews.json
+gh api "repos/$repo/pulls/$pr" > pr.json
+gh run download "$run" -R "$repo" -n "visual-review-$run-$attempt" -D visual-review
+python scripts/measure_baseline_review.py --jobs jobs.json --reviews reviews.json \
+  --pr pr.json --report visual-review/ci.json --run "$run" --attempt "$attempt" \
+  --snapshot chromium/profile --expected reject
 ```
 
 Pick the **Visual baseline pilot** job. Record `completed_at` for the
@@ -106,9 +111,10 @@ step, and the job itself. The chosen PR review supplies `submitted_at`.
 | Evidence preparation and upload | Visual comparison step completed | Upload step completed |
 | Failed CI to decision | Visual job completed | PR review submitted |
 
-Store these four UTC timestamps, the run, attempt, job, review, snapshot
-key, verified decision, and expected outcome in the pilot results. Calculate
-elapsed seconds in UTC. If a review arrived before the job completed, report
-that case separately with its timestamps. Report the sample size, median and
-range for comparable cases, and decision agreement with the expected outcomes.
-Record cases with no submitted decision separately.
+Keep the JSON printed by the script for each case. It matches the run and
+attempt, snapshot key, and commit and checks that the reviewer differs from
+the PR author. Use `decision_seconds` from `measured` rows for the sample
+size, median, and range. The script reports `agrees_with_expected` when you
+provide an expected decision. It records `setup_issue`, `awaiting_review`,
+and `review_before_job_end` separately. You can omit `--report` when checking
+an older run without an artifact.
