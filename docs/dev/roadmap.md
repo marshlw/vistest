@@ -18,8 +18,9 @@ complements the [development journal](journal.md).
 Engine quality remains a release criterion. Changes to the comparison cascade
 are evaluated on the frozen and held-out corpora and on the real application.
 For a team pilot, measure false failures, detection of known changes, and time
-from CI failure to a baseline decision. Timing with independent reviewers
-in a team CI run remains open.
+from CI failure to a baseline decision. The
+[GitHub Actions pilot](baseline-review-pilot.md) defines the artifact and
+review timestamps. Timing with independent reviewers remains open.
 
 ## Windows verification
 
