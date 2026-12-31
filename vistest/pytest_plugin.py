@@ -504,11 +504,13 @@ def _finish_selected_update(session, ctx):
         error = "required functional checks did not pass"
     else:
         try:
-            publish(ctx.parts_dir, ctx.store, rows[0])
+            update = publish(ctx.parts_dir, ctx.store, rows[0])
         except (OSError, ValueError) as exc:
             error = str(exc)
         else:
-            action = "Accepted" if rows[0].get("update_candidate") else "No update for"
+            if update is not None and ctx.report_baseline_digest:
+                rows[0]["baseline_update"] = update
+            action = "Accepted" if update is not None else "No update for"
             config._vistest_update_message = f"{action} {ctx.update_target}"
             return parts
 

@@ -12,13 +12,16 @@ complements the [development journal](journal.md).
 | P1 · implemented | Accept individual baselines | `--vistest-update-snapshot` selects one baseline path. The controller checks ownership across local xdist workers before writing the baseline. |
 | P1 · implemented | [Require functional checks before accepting a baseline](#functional-checks-before-baseline-acceptance) | A protected snapshot can be updated only after all linked checks pass in the same run. A blocked update preserves the baseline and identifies the unmet check in CI. |
 | P1 · verified on guest and authenticated screens | Diagnose unstable snapshots | `vistest diagnose` summarizes mixed verdicts, suppression reasons and observed renderer fingerprints across CI reports, grouped by snapshot, platform and baseline. The pilots below verified controlled changes in the real application. |
-| P1 · real fractional crop verified in the development build | Distinguish clipped controls from scrollbars | The browser probe detects changes to a clipped Save button and passes genuine right and bottom scrollbar changes, including inset tracks and transparent thumbs. The frozen corpora must also meet the engine acceptance criteria. |
+| P1 · released and verified on a real profile in `0.2.0a7` | Distinguish clipped controls from scrollbars | The browser probe detects changes to a clipped Save button and passes genuine right and bottom scrollbar changes, including inset tracks and transparent thumbs. The frozen corpora must also meet the engine acceptance criteria. |
+| P1 · implemented | Trace a baseline decision across CI jobs | The failed, acceptance, and verification reports let a reviewer check the failing screenshot against the accepted and committed PNG by SHA-256. A blocked acceptance carries no confirmed update. |
 | P2 · verified on guest login and authenticated profile | Pilot a horizontal overflow check | An opt-in Playwright assertion on a mobile viewport passes for a page that fits and a table with its own horizontal scroll. A deliberately oversized block widens the page and fails with the viewport width and overflow in CSS pixels. |
 
 Engine quality remains a release criterion. Changes to the comparison cascade
 are evaluated on the frozen and held-out corpora and on the real application.
 For a team pilot, measure false failures, detection of known changes, and time
-from CI failure to a baseline decision.
+from CI failure to a baseline decision. The
+[GitHub Actions pilot](baseline-review-pilot.md) defines the artifact and
+review timestamps. Timing with independent reviewers remains open.
 
 ## Functional checks before baseline acceptance
 
@@ -120,6 +123,29 @@ The first controlled failure took 23 seconds from local pytest exit to the
 decision to reject a baseline update. The reviewer knew the mutation, used
 the pytest failure and diff, and confirmed the renderer status in JSON. This
 measurement covers one local review with the artifacts already available.
+
+### Baseline review timing rehearsal
+
+A single AI reviewer decided seven shuffled cases from ready-to-read
+failure artifacts. Six cases came from local pytest runs of a synthetic profile
+form and one reused the archived failure for the real clipped Save button in
+0.2.0a7. The reviewer saw the task intent, reference and actual PNGs, and any
+available screenshot and candidate SHA-256 values. The timer ran from presenting
+each packet to recording Accept, Reject, or Defer. CI scheduling and artifact
+preparation were outside this interval.
+
+The seven decisions matched the preassigned outcomes. Two approved changes
+were accepted, three regressions were rejected, and two cases were deferred
+because the candidate PNG differed from the failed capture or approval was
+missing. One rejected change included an approved label edit and an unintended
+field removal, even though its candidate matched the failed capture byte for
+byte. Median decision time was 6.3 seconds (5.4–6.5 seconds). The two accepted
+PNGs were written by selected acceptance in isolated directories and each
+passed its verification run with the same SHA-256. The measured local review
+used Python 3.12.0, OpenCV 5.1.0, Playwright 1.58.0 and Chromium 145.0.7632.6.
+
+This rehearsal measures review with prepared artifacts. The team pilot still
+needs independent reviewers and hosted CI timestamps.
 
 ### Edge suppression
 

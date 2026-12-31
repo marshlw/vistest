@@ -23,6 +23,7 @@ difference to it.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -639,9 +640,13 @@ def test_the_picture_compared_is_the_last_frame(ctx):
     first = page_png(spinner=250)
     later = page_png(spinner=10)
     page = FakePage(first, first, later)
+    ctx.report_baseline_digest = True
     expect_screenshot(page, "page.png")
-    saved = pngio.decode(Path(rows(ctx)[-1]["images"]["actual"]).read_bytes())
-    assert (saved == pngio.decode(later)).all()
+    row = rows(ctx)[-1]
+    saved = Path(row["images"]["actual"]).read_bytes()
+    assert (pngio.decode(saved) == pngio.decode(later)).all()
+    assert row["actual_sha256"] == hashlib.sha256(saved).hexdigest()
+    assert row["actual_sha256"] != hashlib.sha256(first).hexdigest()
 
 
 def test_a_passing_check_takes_no_extra_frame(ctx):

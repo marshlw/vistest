@@ -65,6 +65,11 @@ def write(out: Path, parts: Parts, *, exit_code: int | None = None,
         }
         if entry.get("baseline_sha256"):
             row["baseline_sha256"] = entry["baseline_sha256"]
+        if status in ("passed", "failed", "missing_baseline") and entry.get("actual_sha256"):
+            row["actual_sha256"] = entry["actual_sha256"]
+        if status in ("baseline_created", "baseline_updated", "baseline_unchanged"):
+            if entry.get("baseline_update"):
+                row["baseline_update"] = entry["baseline_update"]
         for field in ("suppressed_by_reason", "suppressed_by_rule"):
             if entry.get(field):
                 row[field] = entry[field]

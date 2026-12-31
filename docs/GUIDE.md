@@ -794,9 +794,23 @@ node IDs. Status values are `passed`, `failed`, `error`, `missing_baseline`,
 `collision`. Repeated checks keep the latest row for the key. A collision
 lists all test owners. This artifact describes the checks that ran. Validating
 a required inventory of snapshots and platforms uses the manifest below.
-Compared snapshots include the SHA-256 of the baseline bytes in
-`baseline_sha256`. If the engine suppresses detected regions, their
-counts by category appear in `suppressed_by_reason`. When a built-in rule
+Compared snapshots include `baseline_sha256` for the reference PNG and
+`actual_sha256` for the screenshot saved as the actual artifact. If a retry
+provides the frame used for the verdict, the hash identifies that frame.
+A missing baseline still has an `actual_sha256` for its first capture.
+
+An accepted baseline row includes `baseline_update.before_sha256` for the
+reference read by the check and `baseline_update.after_sha256` for the saved
+PNG. The before value is null for a new baseline. When the PNG bytes already
+match, the hashes are equal. For a selected update, the pytest controller
+checks that the reference still matches before accepting the new one.
+To trace a decision, save the failed, acceptance, and verification
+reports and match rows by `key`. The failed run's `actual_sha256` can be
+checked against `baseline_update.after_sha256`, the committed PNG, and the
+verification run's `baseline_sha256`. These hashes identify PNG bytes.
+
+If the engine suppresses detected regions, their counts by category appear
+in `suppressed_by_reason`. When a built-in rule
 set a region aside, `suppressed_by_rule` also includes its count under an
 identifier such as `scrollbar` or `jpeg`. When measured,
 `renderer.run_sha256` identifies the renderer's canary. A canary that differs

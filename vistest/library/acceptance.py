@@ -82,10 +82,11 @@ def baseline_digest(png: bytes | None) -> str | None:
     return hashlib.sha256(png).hexdigest() if png is not None else None
 
 
-def publish(directory: Path, store: FileStore, entry: dict) -> None:
+def publish(directory: Path, store: FileStore, entry: dict) -> dict[str, str | None] | None:
+    """Return the PNG digests once the selected baseline has been stored."""
     candidate = entry.get("update_candidate")
     if not candidate:
-        return
+        return None
     key = SnapshotKey(name=entry["name"], platform=entry["platform"])
     candidate_dir = directory / "updates" / UUID(candidate).hex
     staged = FileStore(candidate_dir / "baselines")
@@ -124,5 +125,6 @@ def publish(directory: Path, store: FileStore, entry: dict) -> None:
                 field: getattr(meta, field) for field in data["passport_fields"]
             })
         store.put(key, png, meta=current if data["passport_fields"] else None)
+        return {"before_sha256": data["before"], "after_sha256": meta.sha256}
     finally:
         lock.unlink()
