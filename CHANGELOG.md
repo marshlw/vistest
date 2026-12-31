@@ -6,6 +6,8 @@ development journal, [docs/dev/journal.md](https://github.com/marshlw/vistest/bl
 
 ## Unreleased
 
+## 0.2.0a8
+
 - **Require functional checks for baseline updates.** Set
   `vistest_update_checks` in pytest configuration to link a PNG to tests
   that must pass in the same session. Selected updates wait for all local
