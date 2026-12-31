@@ -6,6 +6,17 @@ development journal, [docs/dev/journal.md](https://github.com/marshlw/vistest/bl
 
 ## Unreleased
 
+- **Require functional checks for baseline updates.** Set
+  `vistest_update_checks` in pytest configuration to link a PNG to tests
+  that must pass in the same session. Selected updates wait for all local
+  workers. Blocked writes identify unmet checks in pytest and CI JSON.
+  Bulk updates leave protected snapshots untouched.
+
+- **Pillow is no longer installed at runtime.** The driver uses the same
+  PNG codec as the library. Animated GIFs use OpenCV when supported, with
+  an optional Pillow fallback for older builds. Projects importing Pillow
+  directly should declare it in their own dependencies.
+
 ## 0.2.0a7
 
 - **Keep edge observations for fractional locator crops.** Live CSS-scale

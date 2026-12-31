@@ -157,6 +157,7 @@ class LibraryContext:
     report_parts_dir: Path | None = None
     update_target: str | None = None
     report_baseline_digest: bool = False
+    protected_snapshots: set[str] = field(default_factory=set, init=False)
     report_issues: dict[str, int] = field(default_factory=dict, init=False)
 
     # ------------------------------------------------------------------ #

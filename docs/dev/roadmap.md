@@ -10,6 +10,7 @@ complements the [development journal](journal.md).
 | P0 · implemented | Machine-readable CI results | Versioned JSON includes the run outcome and status by snapshot key and platform. Parallel jobs can upload separate results. Empty and incomplete results are distinguishable. The maintainer verified this workflow in a real project. |
 | P0 · implemented | Require specific snapshots and environments | CI flags a missing required key or platform even when other checks pass. Diagnostics show observed platforms and report renderer canary changes when detected. |
 | P1 · implemented | Accept individual baselines | `--vistest-update-snapshot` selects one baseline path. The controller checks ownership across local xdist workers before writing the baseline. |
+| P1 · implemented | [Require functional checks before accepting a baseline](#functional-checks-before-baseline-acceptance) | A protected snapshot can be updated only after all linked checks pass in the same run. A blocked update preserves the baseline and identifies the unmet check in CI. |
 | P1 · verified on guest and authenticated screens | Diagnose unstable snapshots | `vistest diagnose` summarizes mixed verdicts, suppression reasons and observed renderer fingerprints across CI reports, grouped by snapshot, platform and baseline. The pilots below verified controlled changes in the real application. |
 | P1 · real fractional crop verified in the development build | Distinguish clipped controls from scrollbars | The browser probe detects changes to a clipped Save button and passes genuine right and bottom scrollbar changes, including inset tracks and transparent thumbs. The frozen corpora must also meet the engine acceptance criteria. |
 | P2 · verified on guest login and authenticated profile | Pilot a horizontal overflow check | An opt-in Playwright assertion on a mobile viewport passes for a page that fits and a table with its own horizontal scroll. A deliberately oversized block widens the page and fails with the viewport width and overflow in CSS pixels. |
@@ -18,6 +19,32 @@ Engine quality remains a release criterion. Changes to the comparison cascade
 are evaluated on the frozen and held-out corpora and on the real application.
 For a team pilot, measure false failures, detection of known changes, and time
 from CI failure to a baseline decision.
+
+## Functional checks before baseline acceptance
+
+The [pytest configuration](../GUIDE.md#pytest-flags-and-fixtures) links a
+snapshot to exact test IDs with `vistest_update_checks`. The controller
+holds the selected update until all results arrive. A failed, errored,
+skipped or missing required check blocks the write. The pytest summary and
+CI JSON (`baseline_update_blocked`) identify the snapshot, check and reason.
+
+The local New Year Run pilot uses a synthetic registration form and a new
+runner who has never opted in. It checks that the public-list checkbox is
+unchecked on first load and after the form restores its draft on reload.
+The same scenarios ran in serial pytest and on two local xdist workers,
+with the screenshot and functional tests on different workers.
+
+| Change from the 2026 baseline | Selected update |
+| --- | --- |
+| Year only, to 2027 | Accepted |
+| Checkbox preselected on first load and saved in the draft | Blocked on both checks |
+| Same 2027 PNG as the accepted case, checkbox switched on only after reload with its label unchanged | Blocked on reload |
+| Reload check omitted, all collected tests passed | Blocked on the missing check |
+
+Every blocked attempt kept the original PNG and passport byte for byte.
+Run `python -m pytest -q tests/test_registration_pilot.py` with the browser
+and dev extras and Playwright Chromium installed. The pilot used Windows,
+Python 3.12.0, OpenCV 5.1.0, Playwright 1.58.0 and Chromium 145.0.7632.6.
 
 ## Windows verification
 

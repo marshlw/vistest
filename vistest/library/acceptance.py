@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path, PureWindowsPath
 from uuid import UUID
 
@@ -26,6 +27,55 @@ def target(path: str) -> str:
             or any(part in ("", ".", "..") for part in path.split("/"))):
         raise ValueError("expected a baseline-relative PNG path, such as chromium/home.png")
     return path
+
+
+def required_checks(lines: list[str]) -> dict[str, list[str]]:
+    """Map a baseline-relative path to exact pytest node IDs, including parameters."""
+    required: dict[str, list[str]] = {}
+    for line in lines:
+        path, _, nodeid = line.partition("=")
+        nodeid = nodeid.strip()
+        if not nodeid or "::" not in nodeid:
+            raise ValueError(f"expected snapshot.png = test_file.py::test_name, got {line!r}")
+        key = os.path.normcase(target(path.strip()))
+        checks = required.setdefault(key, [])
+        if nodeid not in checks:
+            checks.append(nodeid)
+    return required
+
+
+class UpdateChecks:
+    """The controller gets phase reports from both serial pytest and local xdist."""
+
+    def __init__(self, checks: list[str]):
+        self._passed = {nodeid: set() for nodeid in checks}
+        self._blocked: dict[str, str] = {}
+
+    def pytest_runtest_logreport(self, report):
+        nodeid = report.nodeid
+        if nodeid not in self._passed:
+            return
+        if hasattr(report, "wasxfail"):
+            reason = "xpassed" if report.passed else "xfailed"
+        elif report.failed:
+            reason = "failed" if report.when == "call" else f"{report.when} error"
+        elif not report.passed:
+            reason = report.outcome
+        else:
+            self._passed[nodeid].add(report.when)
+            return
+        # A later pass (e.g. on a retry) cannot erase a non-passing phase.
+        self._blocked.setdefault(nodeid, reason)
+
+    def unmet(self) -> list[dict[str, str]]:
+        unmet = []
+        for nodeid, phases in self._passed.items():
+            reason = self._blocked.get(nodeid)
+            if not reason and phases != {"setup", "call", "teardown"}:
+                reason = "incomplete" if phases else "missing"
+            if reason:
+                unmet.append({"nodeid": nodeid, "reason": reason})
+        return unmet
 
 
 def baseline_digest(png: bytes | None) -> str | None:
