@@ -333,9 +333,15 @@ def _check(ctx, target: Any, name: str, *, started: float, call_patch: dict,
         baseline = store.get(key)
 
         mode = ctx.update_mode
-        if ctx.update_target is not None and (
-            os.path.normcase(key.relpath.as_posix()) != os.path.normcase(ctx.update_target)
-        ):
+        accept = ctx.accept_with
+        relative = key.relpath.as_posix()
+        path = os.path.normcase(relative)
+        if path in ctx.protected_snapshots:
+            accept += f' --vistest-update-snapshot="{relative}"'
+            # Only selected updates are staged until functional checks finish.
+            if ctx.update_target is None:
+                mode = None
+        if ctx.update_target is not None and path != os.path.normcase(ctx.update_target):
             mode = None
 
         # ---- nothing to compare against yet ------------------------------- #
@@ -350,7 +356,7 @@ def _check(ctx, target: Any, name: str, *, started: float, call_patch: dict,
                 raise BaselineMissing.build(
                     name=_shown(key), asked=_asked(key), platform=platform,
                     baseline=baseline_path, actual=actual_path,
-                    elsewhere=platforms_with(store, key), accept=ctx.accept_with,
+                    elsewhere=platforms_with(store, key), accept=accept,
                     notes=_blank_notes(shot))
 
             _refuse_too_large(ctx, shot.png, key)
@@ -471,7 +477,7 @@ def _check(ctx, target: Any, name: str, *, started: float, call_patch: dict,
         #  on a line of its own, under its own label (review v1, 4.4): the
         #  hint with the mask used to be the tail of a 400-character reason.
         hints = _failure_hints(shot, result, live, passport, away, blur,
-                               accept=ctx.accept_with) \
+                               accept=accept) \
             if result.verdict is Verdict.FAIL else []
         what = _words.reason(result)
         notes = [*(("capture", n) for n in said),
@@ -539,7 +545,7 @@ def _check(ctx, target: Any, name: str, *, started: float, call_patch: dict,
                 reason=what, notes=notes,
                 baseline=baseline_path, actual=actual_path, diff=diff_path,
                 report=ctx.report, limits=limits,
-                renderer=rend.line() if page else "", accept=ctx.accept_with)
+                renderer=rend.line() if page else "", accept=accept)
         return result
     except Exception as exc:
         #  `BaselineMissing` and `ScreenshotMismatch` have written their own row

@@ -129,6 +129,9 @@ def pytest_addoption(parser, pluginmanager):
 
     for name, help_text in _INI.items():
         parser.addini(name, help_text, default="")
+    parser.addini("vistest_update_checks",
+                  "Require passing tests for a selected update, one per line: "
+                  "snapshot.png = test_file.py::test_name", type="linelist")
 
     #  Halves of the plugin other packages offer — the server's fixtures and
     #  flags among them — through the `vistest.pytest` entry point: each
@@ -271,6 +274,8 @@ def pytest_configure(config):
             ctx.update_target = target(selected)
         except ValueError as exc:
             raise pytest.UsageError(f"--vistest-update-snapshot: {exc}") from exc
+    if rules := config.getini("vistest_update_checks"):
+        _configure_update_checks(config, ctx, rules)
     if json_report is not None or manifest is not None or selected is not None:
         _configure_ci(config, ctx, root / json_report if json_report is not None else None,
                       root / manifest if manifest is not None else None)
@@ -291,6 +296,23 @@ def pytest_configure(config):
         else:
             with _advisory(f"could not clear {ctx.parts_dir}"):
                 shutil.rmtree(ctx.parts_dir, ignore_errors=True)
+
+
+def _configure_update_checks(config, ctx, rules: list[str]) -> None:
+    import os
+
+    from .library.acceptance import UpdateChecks, required_checks
+
+    try:
+        required = required_checks(rules)
+    except ValueError as exc:
+        raise pytest.UsageError(f"vistest_update_checks: {exc}") from exc
+    ctx.protected_snapshots = set(required)
+    if ctx.update_target is not None and not _is_worker(config):
+        checks = required.get(os.path.normcase(ctx.update_target))
+        if checks:
+            config._vistest_update_checks = UpdateChecks(checks)
+            config.pluginmanager.register(config._vistest_update_checks)
 
 
 def _configure_ci(config, ctx, path: Path | None, manifest: Path | None) -> None:
@@ -442,7 +464,8 @@ def _finish_ci(session, parts) -> None:
                 session.exitstatus = pytest.ExitCode.TESTS_FAILED
         if path is not None:
             ci.write(path, parts, exit_code=int(session.exitstatus), issues=issues,
-                     coverage=result)
+                     coverage=result,
+                     baseline_update_blocked=getattr(config, "_vistest_blocked", None))
     except OSError as exc:
         config._vistest_json_error = f"Could not finalize CI report: {exc}"
         if session.exitstatus == pytest.ExitCode.OK:
@@ -463,6 +486,8 @@ def _finish_selected_update(session, ctx):
     selected_path = os.path.normcase(ctx.update_target)
     rows = [entry for entry in parts.entries
             if os.path.normcase(f'{entry.get("key")}.png') == selected_path]
+    checks = getattr(config, "_vistest_update_checks", None)
+    unmet = checks.unmet() if checks and any(r.get("update_candidate") for r in rows) else []
     if (parts.unreadable or ctx.report_issues or config._vistest_ci_issues
             or session.shouldstop or session.shouldfail or session.exitstatus not in (
                 pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED,
@@ -475,6 +500,8 @@ def _finish_selected_update(session, ctx):
         error = "multiple checks own the selected baseline"
     elif not rows[0].get("nodeid") or rows[0].get("verdict") == "error":
         error = "the selected check did not finish with a usable result"
+    elif unmet:
+        error = "required functional checks did not pass"
     else:
         try:
             publish(ctx.parts_dir, ctx.store, rows[0])
@@ -485,6 +512,9 @@ def _finish_selected_update(session, ctx):
             config._vistest_update_message = f"{action} {ctx.update_target}"
             return parts
 
+    config._vistest_blocked = {"snapshot": ctx.update_target, "reason": error, "checks": unmet}
+    for check in unmet:
+        error += f"\n  {check['nodeid']} ({check['reason']})"
     config._vistest_update_message = f"Baseline update blocked for {ctx.update_target}: {error}"
     config._vistest_ci_issues["baseline_update_blocked"] = 1
     for entry in rows:

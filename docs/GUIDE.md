@@ -143,6 +143,7 @@ threshold: every change no rule explains fails. A threshold is
 | --- | --- | --- |
 | `--vistest-update[=MODE]` | — | accept screenshots as baselines: `missing` — only absent ones; `changed` (default, also the bare flag) — absent and failed; `all` — everything that differs by a byte |
 | `--vistest-update-snapshot=PNG` | — | limit `--vistest-update` to one PNG path relative to the baseline root |
+| — | `vistest_update_checks` | require specific pytest tests to pass before accepting a selected PNG |
 | `--vistest-baselines=PATH` | `vistest_baselines` | where the baselines live (default `tests/__vistest__`, or `__vistest__` without a `tests/` folder) |
 | `--vistest-platform=NAME` | `vistest_platform` | the platform directory, e.g. `linux-chromium-1x-1440x900`; taken from the page when not set |
 | `--vistest-report=PATH` | `vistest_report` | where the HTML report goes (default `.vistest/report/index.html`) |
@@ -336,6 +337,39 @@ workers have arrived. If the snapshot was never reached, two tests claimed
 its path, or the run was interrupted, VisTest blocks the write and reports
 why. Omit `-x` or `--maxfail` when accepting a snapshot in a run expected to
 have other failures, so pytest can finish checking for conflicting owners.
+
+**Require functional checks before accepting a baseline.** A screenshot of a
+form can look right even when reloading it changes a user's choice. In
+`pyproject.toml`, link the PNG to the tests for both states. Use the same
+relative file path as `--vistest-update-snapshot` and the exact node IDs from
+`pytest --collect-only -q`, including any parameter suffixes.
+
+```toml
+[tool.pytest.ini_options]
+vistest_update_checks = [
+    "chromium/signup.png = test_consent.py::test_initial[chromium]",
+    "chromium/signup.png = test_consent.py::test_reload[chromium]",
+]
+```
+
+```bash
+pytest test_capture.py test_consent.py --vistest-update=changed \
+  --vistest-update-snapshot=chromium/signup.png --vistest-json-report=ci.json
+```
+
+Each linked test must pass setup, call and teardown in this session. Local
+xdist workers can run the tests in any order. A failure, fixture error, skip,
+xfail, xpass or missing test (including one excluded by `-k`) blocks the
+write. VisTest leaves both the PNG and its JSON passport untouched and
+returns a nonzero exit code. The pytest summary lists unmet checks, and
+`ci.json` includes `issues.baseline_update_blocked` and a
+`baseline_update_blocked` object with `snapshot`, `reason` and a `checks`
+list of `nodeid` and `reason` pairs.
+
+The rule applies to pytest updates, including creating a missing baseline.
+A bulk update compares protected snapshots normally and can still update
+other files. Unrelated failures keep pytest red without vetoing a selected
+update if the session finishes. Ordinary comparisons require no extra tests.
 
 **Moving them.** `vistest baselines export set.tar.gz --baselines
 tests/__vistest__` packs a set; `vistest baselines import` reads it into a

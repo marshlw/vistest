@@ -27,7 +27,8 @@ _STATUSES = {
 
 
 def write(out: Path, parts: Parts, *, exit_code: int | None = None,
-          issues: dict[str, int] | None = None, coverage: dict | None = None) -> None:
+          issues: dict[str, int] | None = None, coverage: dict | None = None,
+          baseline_update_blocked: dict | None = None) -> None:
     """Write one atomic artifact, including when no snapshot rows survived."""
     counts = dict(issues or {})
     if exit_code is None:
@@ -91,4 +92,6 @@ def write(out: Path, parts: Parts, *, exit_code: int | None = None,
         "issues": counts,
         "snapshots": sorted(snapshots, key=lambda row: row["key"]),
         **({"coverage": coverage} if coverage is not None else {}),
+        **({"baseline_update_blocked": baseline_update_blocked}
+           if baseline_update_blocked is not None else {}),
     })
