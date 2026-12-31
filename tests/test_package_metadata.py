@@ -50,6 +50,9 @@ def test_the_dev_extra_names_nothing_the_repository_does_not_import():
                      for d in ("vistest", "tests", "scripts", "examples")
                      for p in (ROOT / d).rglob("*.py"))
     tools = {"pytest", "pytest-cov", "pytest-xdist", "ruff"}
+    # Distribution names can differ from the modules used by the tests.
+    modules = {"pillow": "PIL"}
     for req in PROJECT["optional-dependencies"]["dev"]:
         name = re.split(r"[<>=\[ ;]", req, maxsplit=1)[0]
-        assert name in tools or re.search(rf"\bimport {name}\b|\bfrom {name}\b", used), name
+        module = re.escape(modules.get(name, name))
+        assert name in tools or re.search(rf"\bimport {module}\b|\bfrom {module}\b", used), name
