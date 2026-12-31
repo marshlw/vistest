@@ -399,6 +399,31 @@ def test_a_narrow_picture_wraps_the_legend_by_groups_and_keeps_it_inside(monkeyp
 # --------------------------------------------------------------------------- #
 #  render_all (vistest compare, the CLI) draws them too
 # --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("legacy", [False, True], ids=["installed-codec", "older-opencv"])
+def test_blink_gif_preserves_frame_order_colors_and_timing(tmp_path, monkeypatch, legacy):
+    import sys
+
+    from PIL import Image
+
+    path = tmp_path / "blink.gif"
+    red = np.full((80, 320, 3), (255, 0, 0), np.uint8)
+    blue = np.full_like(red, (0, 0, 255))
+    with monkeypatch.context() as patch:
+        if legacy:
+            patch.delattr(cv2, "imencodeanimation", raising=False)
+        elif hasattr(cv2, "imencodeanimation") and cv2.haveImageWriter(".gif"):
+            patch.setitem(sys.modules, "PIL", None)
+        assert artifacts.write_blink_gif(path, red, blue, frame_ms=450, max_width=160)
+    with Image.open(path) as gif:
+        assert gif.n_frames == 2 and gif.size == (160, 40)
+        assert gif.info["loop"] == 0
+        for i, channel in enumerate((0, 2)):
+            gif.seek(i)
+            assert gif.info["duration"] == 450
+            rgb = gif.convert("RGB").getpixel((150, 32))
+            assert rgb[channel] > 220 and rgb[2 - channel] < 35
+
+
 def test_render_all_draws_the_suppressed_and_the_below_threshold(tmp_path):
     base = np.full((200, 300, 3), 245, np.uint8)
     act = base.copy()

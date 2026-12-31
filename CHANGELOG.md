@@ -12,6 +12,11 @@ development journal, [docs/dev/journal.md](https://github.com/marshlw/vistest/bl
   workers. Blocked writes identify unmet checks in pytest and CI JSON.
   Bulk updates leave protected snapshots untouched.
 
+- **Pillow is no longer installed at runtime.** The driver uses the same
+  PNG codec as the library. Animated GIFs use OpenCV when supported, with
+  an optional Pillow fallback for older builds. Projects importing Pillow
+  directly should declare it in their own dependencies.
+
 ## 0.2.0a7
 
 - **Keep edge observations for fractional locator crops.** Live CSS-scale

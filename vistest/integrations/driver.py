@@ -32,7 +32,6 @@ CDP-команда `Page.captureBeyondViewport`, в остальных брау�
 
 from __future__ import annotations
 
-import io
 import json
 import time
 from dataclasses import dataclass, field
@@ -44,6 +43,7 @@ from ..capture import ready as _ready
 from ..capture import stabilize as _stab
 from ..config import CaptureConfig
 from ..core import noise as _noise
+from ..core import pngio
 
 
 @dataclass
@@ -57,12 +57,6 @@ class Capture:
     #  None — it could not be asked. The second look masks nothing when False.
     ready: bool | None = None
     not_ready: str = ""
-
-
-def _png_to_rgb(data: bytes) -> np.ndarray:
-    from PIL import Image
-
-    return np.array(Image.open(io.BytesIO(data)).convert("RGB"))
 
 
 def _noop(_text: str) -> None:
@@ -272,7 +266,7 @@ class Driver:
                     if clip_selector
                     else self.screenshot(full_page=full_page,
                                          timeout_ms=cfg.screenshot_timeout_ms))
-            frames.append(_png_to_rgb(data))
+            frames.append(pngio.decode(data, source="driver screenshot"))
 
         #  The frames are taken after the page was found ready, and the last of
         #  them is the page as it is: that is the one compared. What changed in
@@ -506,8 +500,6 @@ class SeleniumDriver(Driver):
         Прокручиваем ровно на высоту вьюпорта и склеиваем; последний кадр
         обрезаем, чтобы не задваивать хвост страницы.
         """
-        from PIL import Image
-
         total_h = int(self.wd.execute_script(
             "return Math.max(document.body.scrollHeight,"
             " document.documentElement.scrollHeight);"))
@@ -518,7 +510,7 @@ class SeleniumDriver(Driver):
         tiles, y = [], 0
         while y < total_h:
             png = self.wd.get_screenshot_as_png()
-            tiles.append((y, Image.open(io.BytesIO(png)).convert("RGB")))
+            tiles.append((y, pngio.decode(png, source="scroll tile")))
             y += view_h
             if y < total_h:
                 self.wd.execute_script("window.scrollTo(0, arguments[0]);", y)
@@ -528,15 +520,15 @@ class SeleniumDriver(Driver):
         if not tiles:
             return self.wd.get_screenshot_as_png()
 
-        scale = tiles[0][1].width / float(
-            self.wd.execute_script("return window.innerWidth;") or tiles[0][1].width)
-        canvas = Image.new("RGB", (tiles[0][1].width, int(total_h * scale)), "white")
+        width = tiles[0][1].shape[1]
+        scale = width / float(self.wd.execute_script("return window.innerWidth;") or width)
+        canvas = np.full((int(total_h * scale), width, 3), 255, dtype=np.uint8)
         for y_css, tile in tiles:
-            canvas.paste(tile, (0, int(y_css * scale)))
-
-        buf = io.BytesIO()
-        canvas.save(buf, format="PNG")
-        return buf.getvalue()
+            y = int(y_css * scale)
+            height = min(tile.shape[0], canvas.shape[0] - y)
+            cols = min(tile.shape[1], width)
+            canvas[y:y + height, :cols] = tile[:height, :cols]
+        return pngio.encode(canvas)
 
     def screenshot_element(self, selector: str,
                            *, timeout_ms: int | None = None) -> bytes:

@@ -43,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 #  What `pip install vistest` is allowed to pull. Growing this list is a
 #  decision, and the one-line diff is the whole review.
-ALLOWED_DEPENDENCIES = {"numpy", "opencv-python-headless", "pillow", "pyyaml"}
+ALLOWED_DEPENDENCIES = {"numpy", "opencv-python-headless", "pyyaml"}
 
 #  Named explicitly, although the allowlist already implies them, for the same
 #  reason `test_core_standalone.py` keeps its list: a failure that says

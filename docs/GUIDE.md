@@ -137,6 +137,11 @@ array of what not to look at. No baselines, no files, no browser, and no
 threshold: every change no rule explains fails. A threshold is
 `expect_screenshot`'s (or `vistest check` with vistest.yaml).
 
+VisTest uses OpenCV for PNG input and output. Projects that supply
+`PIL.Image` objects install Pillow themselves. The optional `blink.gif`
+artifact uses OpenCV's animated GIF writer. Builds without that writer
+use Pillow when available and otherwise omit the GIF.
+
 ## pytest: flags and fixtures
 
 | Flag | `pyproject.toml` | What it does |

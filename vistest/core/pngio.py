@@ -25,10 +25,8 @@ Two policy decisions worth stating, because both are visible in results:
   has always used, and baselines captured before this module exist were
   written under that rule. Compositing onto white here would make the same
   screenshot decode to different pixels depending on which version wrote it.
-* **cv2 first, Pillow second.** Also the historical order. Both are base
-  dependencies, but OpenCV is what the rest of the cascade runs on, and a
-  decoder that disagrees with the comparator about the byte layout is a class
-  of bug nobody enjoys.
+* **cv2 first, Pillow second.** OpenCV is the required codec. If it cannot
+  be imported, the historical fallback works when Pillow is installed.
 """
 
 from __future__ import annotations

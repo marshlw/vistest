@@ -55,7 +55,6 @@ classifiers = [
 dependencies = [
     "numpy>=1.24,<3",
     "opencv-python-headless>=4.8,<6",
-    "pillow>=10.0,<14",
     "pyyaml>=6.0,<7",
 ]
 
@@ -75,7 +74,8 @@ browser = ["playwright>=1.47,<2", "pytest>=7.4", "pytest-playwright>=0.4"]
 # reports through allure. The server is not an extra: it is a package of its
 # own (o1).
 report  = ["allure-pytest>=2.13"]
-dev     = ["pytest>=7.4", "pytest-cov", "pytest-xdist>=3.5", "ruff"]
+# The browser corpus needs an independent PNG decoder and tests pass PIL images.
+dev     = ["pytest>=7.4", "pytest-cov", "pytest-xdist>=3.5", "ruff", "pillow>=10.0,<14"]
 
 [project.urls]
 Homepage = "https://github.com/marshlw/vistest"

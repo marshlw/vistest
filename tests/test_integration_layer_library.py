@@ -187,6 +187,39 @@ def test_wrap_driver_detects_selenium_like():
     assert d.browser_name == "chrome"
 
 
+def test_selenium_stitches_rgb_tiles_at_device_scale_without_pillow(monkeypatch):
+    import sys
+
+    import numpy as np
+
+    from vistest.core import pngio
+    from vistest.integrations.driver import SeleniumDriver
+
+    class ScrollingWindow:
+        y = 0
+
+        def execute_script(self, script, *args):
+            if "scrollHeight" in script:
+                return 5
+            if "innerHeight" in script:
+                return 3
+            if "innerWidth" in script:
+                return 4
+            self.y = args[0] if args else 0
+
+        def get_screenshot_as_png(self):
+            rgb = (20, 40, 200) if self.y else (200, 30, 80)
+            return pngio.encode(np.full((6, 8, 3), rgb, np.uint8))
+
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    window = ScrollingWindow()
+    rgb = pngio.decode(SeleniumDriver(window).screenshot())
+    assert rgb.shape == (10, 8, 3)
+    assert np.all(rgb[:6] == (200, 30, 80))
+    assert np.all(rgb[6:] == (20, 40, 200))
+    assert window.y == 0
+
+
 def test_capture_pipeline_on_fake_driver():
     """Драйвер-заглушка: проверяем, что общая логика захвата работает
     без браузера — стабилизация, N кадров, маска нестабильности."""

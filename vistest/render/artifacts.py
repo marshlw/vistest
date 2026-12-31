@@ -426,11 +426,6 @@ def draw_triptych(exp_rgb, act_rgb, boxes_rgb) -> np.ndarray:
 
 def write_blink_gif(path, exp_rgb, act_rgb, *, frame_ms=600, max_width=1200) -> bool:
     """Blinking expected↔actual animation — the eye catches differences instantly."""
-    try:
-        from PIL import Image
-    except ImportError:  # pragma: no cover
-        return False
-
     frames = []
     for img, tag in ((exp_rgb, "EXPECTED"), (act_rgb, "ACTUAL")):
         small = _downscale(img, max_width)
@@ -438,8 +433,24 @@ def write_blink_gif(path, exp_rgb, act_rgb, *, frame_ms=600, max_width=1200) -> 
             small = small.copy()
             cv2.rectangle(small, (0, 0), (128, 22), (20, 20, 20), -1)
             cv2.putText(small, tag, (6, 16), _FONT, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
-        frames.append(Image.fromarray(small))
+        frames.append(small)
 
+    if hasattr(cv2, "imencodeanimation") and cv2.haveImageWriter(".gif"):
+        animation = cv2.Animation()
+        animation.frames = [cv2.cvtColor(frame, cv2.COLOR_RGB2BGR) for frame in frames]
+        animation.durations = [frame_ms, frame_ms]
+        animation.loop_count = 0
+        ok, data = cv2.imencodeanimation(".gif", animation)
+        if ok:
+            Path(path).write_bytes(data)
+            return True
+
+    # Older OpenCV builds can still use the project's installed Pillow.
+    try:
+        from PIL import Image
+    except ImportError:
+        return False
+    frames = [Image.fromarray(frame) for frame in frames]
     frames[0].save(
         str(path), save_all=True, append_images=frames[1:],
         duration=frame_ms, loop=0, optimize=True,
