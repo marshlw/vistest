@@ -124,6 +124,7 @@ vistest_update_checks =
         assert report["baseline_update_blocked"]["checks"] == [
             {"nodeid": check, "reason": reason} for check in checks
         ]
+        assert "baseline_update" not in report["snapshots"][0]
         assert (png.read_bytes(), passport.read_bytes()) == before
         if state == "reload":
             reload_png = actual.read_bytes()

@@ -8,6 +8,7 @@
 
 """Functional prerequisites for a selected baseline, through real pytest sessions."""
 
+import hashlib
 import json
 
 import pytest
@@ -63,6 +64,7 @@ def test_only_the_exact_parameter_in_the_current_run_counts(tmp_path, form, work
     assert report["status"] == "incomplete"
     assert report["issues"]["baseline_update_blocked"] == 1
     assert report["snapshots"][0]["status"] == "error"
+    assert "baseline_update" not in report["snapshots"][0]
     assert report["baseline_update_blocked"]["snapshot"] == TARGET
     assert report["baseline_update_blocked"]["checks"] == [
         {"nodeid": CHECK, "reason": "missing"}
@@ -82,6 +84,10 @@ def test_unrelated_failure_does_not_veto_a_valid_update(tmp_path, form, workers)
     assert "baseline_update_blocked" not in report
     assert report["status"] == "failed"
     assert report["snapshots"][0]["status"] == "baseline_updated"
+    assert report["snapshots"][0]["baseline_update"] == {
+        "before_sha256": hashlib.sha256(picture("broken", "before")).hexdigest(),
+        "after_sha256": hashlib.sha256(form.get(KEY)).hexdigest(),
+    }
 
 
 def test_all_nonpassing_phases_block_creation_and_report_the_reasons(tmp_path):

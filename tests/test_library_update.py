@@ -30,6 +30,7 @@ and each mode is one row of what gets written:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -229,7 +230,7 @@ def run(project: Path, *args: str, state: str = "before"):
 def project(tmp_path: Path) -> Path:
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "test_visual.py").write_text(TEST_FILE, "utf-8")
-    code, output = run(tmp_path, "--vistest-update=all")
+    code, output = run(tmp_path, "--vistest-update=all", "--vistest-json-report=seed.json")
     assert code == 0, output
     return tmp_path
 
@@ -273,6 +274,45 @@ def test_a_path_before_a_bare_flag_works(project):
     assert code == 0, output
 
 
+def test_ci_report_traces_a_regression_through_selected_acceptance(project):
+    pytest.importorskip("xdist")
+    path = project / "tests" / "__vistest__" / "broken.png"
+    previous = hashlib.sha256(path.read_bytes()).hexdigest()
+    seed_row = _ci_snapshot(project, "seed", "baseline_created")
+    assert seed_row["baseline_update"] == {"before_sha256": None, "after_sha256": previous}
+
+    code, output = run(project, "--vistest-json-report=red.json", state="after")
+    assert code == 1, output
+    red = _ci_snapshot(project, "red", "failed")
+    captured = hashlib.sha256(picture("broken", "after")).hexdigest()
+    assert red["baseline_sha256"] == previous
+    assert red["actual_sha256"] == captured
+    assert captured != previous
+    assert "baseline_update" not in red
+
+    code, output = run(project, "-n", "2", "--vistest-update",
+                       "--vistest-update-snapshot=broken.png",
+                       "--vistest-json-report=accepted.json", state="after")
+    assert code == 0, output
+    accepted = _ci_snapshot(project, "accepted", "baseline_updated")
+    assert accepted["baseline_update"] == {
+        "before_sha256": previous, "after_sha256": captured,
+    }
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == captured
+
+    code, output = run(project, "--vistest-json-report=green.json", state="after")
+    assert code == 0, output
+    green = _ci_snapshot(project, "green", "passed")
+    assert green["baseline_sha256"] == green["actual_sha256"] == captured
+
+
+def _ci_snapshot(project, report_name, expected_status):
+    report = json.loads((project / f"{report_name}.json").read_text("utf-8"))
+    row = next(row for row in report["snapshots"] if row["key"] == "broken")
+    assert row["status"] == expected_status
+    return row
+
+
 @pytest.mark.parametrize("stop_early", [False, True], ids=["complete", "maxfail"])
 def test_accept_only_one_platform_from_a_test_with_two_changes(tmp_path, stop_early):
     from vistest.storage.base import SnapshotKey
@@ -292,12 +332,18 @@ def test_checkout():
 """, "utf-8")
     opts = ["-x"] if stop_early else []
     code, output = run(tmp_path, *opts, "--vistest-update=changed",
-                       "--vistest-update-snapshot=desktop/shop/checkout.png", state="after")
+                       "--vistest-update-snapshot=desktop/shop/checkout.png",
+                       "--vistest-json-report=result.json", state="after")
     assert code == 1, output
+    report = json.loads((tmp_path / "result.json").read_text("utf-8"))
+    desktop_row = next(row for row in report["snapshots"] if row["platform"] == "desktop")
     desktop = SnapshotKey("shop/checkout.png", "desktop")
     if stop_early:
         assert "the run did not collect a complete set" in output, output
         assert store.get(desktop) == original
+        assert report["status"] == "incomplete"
+        assert desktop_row["status"] == "error"
+        assert "baseline_update" not in desktop_row
     else:
         assert "Accepted desktop/shop/checkout.png" in output, output
         assert store.get(desktop) == picture("broken", "after")
@@ -324,6 +370,7 @@ def test_second():
     report = json.loads((tmp_path / "result.json").read_text("utf-8"))
     assert report["status"] == "incomplete"
     assert report["snapshots"][0]["status"] == "collision"
+    assert "baseline_update" not in report["snapshots"][0]
 
 
 def test_targeted_update_fails_if_no_check_matches(project):

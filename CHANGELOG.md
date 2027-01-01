@@ -6,6 +6,8 @@ development journal, [docs/dev/journal.md](https://github.com/marshlw/vistest/bl
 
 ## Unreleased
 
+## 0.2.0a8
+
 - **Require functional checks for baseline updates.** Set
   `vistest_update_checks` in pytest configuration to link a PNG to tests
   that must pass in the same session. Selected updates wait for all local
@@ -16,6 +18,11 @@ development journal, [docs/dev/journal.md](https://github.com/marshlw/vistest/bl
   PNG codec as the library. Animated GIFs use OpenCV when supported, with
   an optional Pillow fallback for older builds. Projects importing Pillow
   directly should declare it in their own dependencies.
+
+- **Trace accepted baselines in CI JSON.** Match the captured PNG's SHA-256
+  in a failed run to the before and after hashes recorded on acceptance,
+  then verify the committed baseline in the next run. Blocked writes carry
+  no confirmed update.
 
 ## 0.2.0a7
 
